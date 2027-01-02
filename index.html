@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>每日情報</title>
+<style>html,body{margin:0;height:100%}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}
+p{font:18px/1.7 sans-serif;margin:18vh auto 0;max-width:20em;padding:0 20px;text-align:center;color:#333}</style>
+</head><body><p id="msg">讀取中…</p>
+<script>
+// 內容是加密的。鑰匙在連結的 #k= 後面（不會送到伺服器），開過一次就記在這個瀏覽器。
+const NAME='dailyBriefKey',msg=t=>{document.getElementById('msg').textContent=t};
+const raw=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const saved=()=>{try{return localStorage.getItem(NAME)}catch(e){return null}};
+async function open_(data,k){try{
+  const key=await crypto.subtle.importKey('raw',raw(k),'AES-GCM',false,['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12)));
+}catch(e){return null}}
+async function main(){
+  const link=(location.hash.match(/k=([\w-]+)/)||[])[1],keys=[link,saved()].filter(Boolean);
+  if(link)history.replaceState(null,'',location.pathname+location.search);
+  if(!keys.length)return msg('無法顯示。請從 LINE 收到的連結打開。');
+  const d=(location.search.match(/[?&]d=(\d{4}-\d\d-\d\d)(?:&|$)/)||[])[1]||'latest';
+  let r;try{r=await fetch('d/'+d+'.enc',{cache:'no-cache'})}catch(e){return msg('連不上網路，請重新整理。')}
+  if(!r.ok)return msg(r.status===404?'找不到這一期。':'暫時讀不到，請重新整理。');
+  const data=new Uint8Array(await r.arrayBuffer());
+  for(const k of keys){const html=await open_(data,k);if(html===null)continue;
+    try{localStorage.setItem(NAME,k)}catch(e){}
+    // 新聞內容放在隔離的框裡，不能執行程式，也讀不到鑰匙。
+    const f=document.createElement('iframe');f.title='每日情報';
+    f.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');f.srcdoc=html;
+    document.body.replaceChildren(f);return}
+  msg('無法顯示。連結可能已經換過，請從 LINE 最新的連結打開。');
+}
+addEventListener('hashchange',()=>location.reload());main();
+</script></body></html>
